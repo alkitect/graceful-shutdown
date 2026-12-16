@@ -78,6 +78,11 @@ LOG_HEARTBEAT=1
 LOG_ALWAYS_SAMPLE_LOAD=1
 LOG_STREAK_MILESTONE_SEC=120
 LOG_POLL_GAP_WARN_SEC=90
+# Stale-inhibit age guard (seconds). 0 = off (default): a present inhibit
+# always pauses the policy. >0: an inhibit older than this is logged as stale
+# and ignored, so a forgotten kill-switch cannot pause the policy forever.
+# The checker never deletes the file; clearing it stays the owner's job.
+INHIBIT_MAX_AGE_SEC=0
 DRY_RUN=0
 
 if [[ -f "${CFG}" ]]; then
@@ -424,16 +429,33 @@ sample_and_append_load() {
   return 0
 }
 
+# True only when the opt-in age guard is on and the inhibit file's mtime is
+# older than it. Unknown age (stat unreadable) is never "stale": an unreadable
+# kill-switch stays honored, because failing open here means an unexpected
+# poweroff. The file itself is left in place for its owner to remove.
+inhibit_is_stale() {
+  [[ "${INHIBIT_MAX_AGE_SEC:-0}" =~ ^[0-9]+$ ]] || return 1
+  (( INHIBIT_MAX_AGE_SEC > 0 )) || return 1
+  local mtime
+  mtime="$(stat -c '%Y' "${INHIBIT_TOUCH}" 2>/dev/null)" || return 1
+  [[ "${mtime}" =~ ^[0-9]+$ ]] || return 1
+  (( $(date +%s) - mtime > INHIBIT_MAX_AGE_SEC ))
+}
+
 run_check() {
   warn_poll_gap_if_needed
   maybe_log_session_lock_change
 
   if [[ -f "${INHIBIT_TOUCH}" ]]; then
-    log_poll "inhibit" "-" "n/a" "-" "-" "0"
-    log "event: inhibit file present (${INHIBIT_TOUCH})"
-    mark_poll_now
-    clear_policy_state
-    exit 0
+    if inhibit_is_stale; then
+      log "event: inhibit stale (age > INHIBIT_MAX_AGE_SEC=${INHIBIT_MAX_AGE_SEC}s) ignored, file left at ${INHIBIT_TOUCH}"
+    else
+      log_poll "inhibit" "-" "n/a" "-" "-" "0"
+      log "event: inhibit file present (${INHIBIT_TOUCH})"
+      mark_poll_now
+      clear_policy_state
+      exit 0
+    fi
   fi
 
   local idle_rc=0

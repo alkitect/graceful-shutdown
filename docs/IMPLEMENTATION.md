@@ -66,6 +66,7 @@ Structure-only lib peel. Source order after config: `idle.sh` → `load.sh` → 
 |-----|---------|------|
 | `POWEROFF_ENABLED` | `0` | Real poweroff gate |
 | `DRY_RUN` | `0` | Log-only action path |
+| `INHIBIT_MAX_AGE_SEC` | `0` | Stale-inhibit guard: ignore an inhibit older than N seconds; `0` = off; the file is never deleted |
 | `INPUT_IDLE_SEC` | `60` | Mutter idle before streak |
 | `LOW_LOAD_STREAK_SEC` | `840` | Effective streak length |
 | `PHASE_LOAD_ENABLED` | `1` | Two-phase load (default) |
@@ -89,6 +90,15 @@ Structure-only lib peel. Source order after config: `idle.sh` → `load.sh` → 
 | `GRACE_SEC` | `120` | Notify before poweroff |
 | `EXT_CMD_TIMEOUT_SEC` | `5` | gdbus / rocm-smi timeout |
 | `LOG_*` | see example | Heartbeat / journal / rotate |
+
+## Inhibit kill-switch
+
+`~/.config/graceful-shutdown/inhibit` is checked **first** in `run_check`, before any idle/load gate: present → `decision=inhibit`, `clear_policy_state`, exit. It is a manual kill-switch by contract, not a job lease.
+
+- **Ownership:** the wrapper that creates the file removes it when the job ends (trap on `EXIT`). The checker never deletes it, because auto-clearing a kill-switch would break a deliberate human pause.
+- **Age guard (opt-in):** with `INHIBIT_MAX_AGE_SEC > 0`, an inhibit whose mtime is older than N seconds is logged as `event: inhibit stale ... ignored, file left at ...` and the poll falls through to the normal idle/load gates. An unreadable mtime is never treated as stale (fail-safe: honor the kill-switch). Default `0` keeps the original behavior.
+- Stale path state: while the inhibit was honored each poll ran `clear_policy_state`, so the first post-ignore poll starts a fresh streak instead of resuming an ancient one (only a TTL shorter than one poll gap could see otherwise).
+- `verify-graceful-shutdown` prints the inhibit age and marks it `STALE` when the guard is configured and exceeded.
 
 ## State files
 

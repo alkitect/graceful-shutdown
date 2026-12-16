@@ -71,6 +71,7 @@ done
 
 find scripts -type f -name '*.sh' -print0 | xargs -0 -r bash -n
 ./scripts/test/test-policy-math.sh
+./scripts/test/test-inhibit-age.sh
 
 # Em-dash / en-dash ban in README (public product voice)
 if LC_ALL=C grep -q $'\xe2\x80\x93\|\xe2\x80\x94' README.md; then

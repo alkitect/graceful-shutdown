@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — 2026-12-16
+
+- **Behavior (opt-in):** stale-inhibit age guard `INHIBIT_MAX_AGE_SEC` (default `0` = off): an inhibit older than N seconds is logged `inhibit stale ... ignored, file left at ...` and the poll falls through to the normal gates. The checker never deletes the file; ownership stays with whoever armed it. Unreadable mtime is never treated as stale.
+- Install merges the key into existing configs; `verify-graceful-shutdown` prints the inhibit age and marks it `STALE`.
+- Docs: README inhibit ownership, IMPLEMENTATION `## Inhibit kill-switch`, ADR-001 amendment. Test: `scripts/test/test-inhibit-age.sh` (runs the real checker under a tmp XDG tree), wired into `ci-check.sh`.
+
 ## 0.4.0 — 2026-09-25
 
 - **Behavior:** default two-phase load (`PHASE_LOAD_ENABLED=1`): Phase A critical CPU (~65%) for ~10 min of streak, then Phase B 3-min rolling avg + spike. Moderate AFK background CPU can power off; GPU / bulk net / backup still pause.

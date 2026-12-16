@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted — 2026-07-14 (public extract scrubbed 2026-08-15); amended 2026-09-25 (two-phase load default)
+Accepted — 2026-07-14 (public extract scrubbed 2026-08-15); amended 2026-09-25 (two-phase load default); amended 2026-12-15 (opt-in stale-inhibit age guard)
 
 ## Context
 
@@ -21,7 +21,7 @@ Constraints: GNOME Wayland, preference for bash + user systemd (no permanent pri
    - **OR** sustained bulk RX/TX on the **default-route network iface** (~200 KiB/s × 2 polls) **OR** Ubuntu Backup **work** active.
    - Legacy: `PHASE_LOAD_ENABLED=0` restores single-threshold `CPU_MAX_PCT` / idle floors; optional soft `LOAD_WINDOW_*` only in that mode. When phase mode is on, `LOAD_WINDOW_ENABLED` / `window_warmup` are no-ops for pause decisions.
 4. **Grace / poweroff abort:** instant-only critical/spike/GPU/VRAM (or sample failure fail-closed). Phase B rolling avg does **not** cancel grace. Sample `-` aborts poweroff.
-5. **Safety:** `POWEROFF_ENABLED`, `DRY_RUN`, grace notification, inhibit file, honor `systemd-inhibit` shutdown blockers, `flock` + `TimeoutStartSec`.
+5. **Safety:** `POWEROFF_ENABLED`, `DRY_RUN`, grace notification, inhibit file, honor `systemd-inhibit` shutdown blockers, `flock` + `TimeoutStartSec`. The inhibit file stays a **human-owned kill-switch**: the job that arms it clears it, and the checker never deletes it. Opt-in `INHIBIT_MAX_AGE_SEC` (default `0` = off) expires an inhibit older than N seconds so a forgotten one cannot pause the policy forever; the file is still left for its owner.
 
 ## Consequences
 

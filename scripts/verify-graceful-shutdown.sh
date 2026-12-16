@@ -18,7 +18,7 @@ echo ""
 echo "=== config ==="
 if [[ -f "${CFG}" ]]; then
   ok "${CFG}"
-  for key in POWEROFF_ENABLED DRY_RUN INPUT_IDLE_SEC LOW_LOAD_STREAK_SEC PHASE_LOAD_ENABLED PHASE_A_SEC CPU_PHASE_A_MAX_PCT PHASE_B_WINDOW_SEC CPU_PHASE_B_MAX_PCT GPU_PHASE_B_MAX_PCT CPU_PHASE_B_SPIKE_MAX_PCT CPU_MAX_PCT GPU_MAX_PCT CPU_IDLE_PCT GPU_IDLE_PCT HYSTERESIS_OK_POLLS GRACE_SEC LOAD_WINDOW_ENABLED LOAD_WINDOW_METRIC LOAD_WINDOW_MAX_HIGH NET_CHECK_ENABLED NET_RX_MIN_BPS NET_TX_MIN_BPS NET_BUSY_POLLS BACKUP_CHECK_ENABLED BACKUP_TREAT_UI_PROCESS; do
+  for key in POWEROFF_ENABLED DRY_RUN INPUT_IDLE_SEC LOW_LOAD_STREAK_SEC PHASE_LOAD_ENABLED PHASE_A_SEC CPU_PHASE_A_MAX_PCT PHASE_B_WINDOW_SEC CPU_PHASE_B_MAX_PCT GPU_PHASE_B_MAX_PCT CPU_PHASE_B_SPIKE_MAX_PCT CPU_MAX_PCT GPU_MAX_PCT CPU_IDLE_PCT GPU_IDLE_PCT HYSTERESIS_OK_POLLS GRACE_SEC LOAD_WINDOW_ENABLED LOAD_WINDOW_METRIC LOAD_WINDOW_MAX_HIGH NET_CHECK_ENABLED NET_RX_MIN_BPS NET_TX_MIN_BPS NET_BUSY_POLLS BACKUP_CHECK_ENABLED BACKUP_TREAT_UI_PROCESS INHIBIT_MAX_AGE_SEC; do
     grep -E "^[[:space:]]*${key}=" "${CFG}" 2>/dev/null | sed 's/^/    /' || warn "missing ${key}"
   done
 else
@@ -233,7 +233,21 @@ else
   info "net counters: not seeded yet"
 fi
 if [[ -f "${CFG_DIR}/inhibit" ]]; then
-  warn "inhibit file present — policy paused (${CFG_DIR}/inhibit)"
+  # Report age so a forgotten kill-switch is visible; the checker only ignores
+  # it when INHIBIT_MAX_AGE_SEC > 0 (and never deletes it).
+  _inh_mtime="$(stat -c '%Y' "${CFG_DIR}/inhibit" 2>/dev/null || true)"
+  _inh_ttl="$(grep -oE '^[[:space:]]*INHIBIT_MAX_AGE_SEC=[0-9]+' "${CFG}" 2>/dev/null | tail -n1 | cut -d= -f2 || true)"
+  if [[ "${_inh_mtime}" =~ ^[0-9]+$ ]]; then
+    _inh_age=$(( $(date +%s) - _inh_mtime ))
+    if [[ "${_inh_ttl}" =~ ^[0-9]+$ ]] && (( _inh_ttl > 0 && _inh_age > _inh_ttl )); then
+      warn "inhibit STALE (age ${_inh_age}s > INHIBIT_MAX_AGE_SEC=${_inh_ttl}s) — checker ignores it, file still at ${CFG_DIR}/inhibit"
+    else
+      warn "inhibit file present — policy paused (${CFG_DIR}/inhibit, age ${_inh_age}s)"
+    fi
+  else
+    warn "inhibit file present — policy paused (${CFG_DIR}/inhibit)"
+  fi
+  unset _inh_mtime _inh_ttl _inh_age
 fi
 
 echo ""
